@@ -132,13 +132,12 @@ namespace FanControl.HWInfo
         /// </summary>
         private static bool TryParseValue(string raw, out float result)
         {
-            if (float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out result))
-                return true;
+            bool parsed = float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out result)
+                || float.TryParse(raw, NumberStyles.Float, CultureInfo.CurrentCulture, out result)
+                || float.TryParse(raw.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out result);
 
-            if (float.TryParse(raw, NumberStyles.Float, CultureInfo.CurrentCulture, out result))
-                return true;
-
-            return float.TryParse(raw.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out result);
+            // TryParse also accepts NaN and infinity, which cannot drive a fan curve.
+            return parsed && !float.IsNaN(result) && !float.IsInfinity(result);
         }
 
         public void Dispose()
