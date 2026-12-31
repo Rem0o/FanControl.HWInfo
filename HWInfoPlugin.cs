@@ -77,12 +77,6 @@ namespace FanControl.HWInfo
         {
             if (_sensors.Length == 0) return;
 
-            if (!_hwInfoRegistry.IsActive())
-            {
-                Close();
-                throw new Exception("HWInfo was closed during operation.");
-            }
-
             HWInfoRegistryUpdateResult result = _hwInfoRegistry.UpdateValues(_sensors);
             if (!result.IsSuccess)
             {

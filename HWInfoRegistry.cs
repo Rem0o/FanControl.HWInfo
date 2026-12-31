@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using Microsoft.Win32;
 
@@ -14,14 +15,20 @@ namespace FanControl.HWInfo
         const string VALUE_RAW_REGISTRY_NAME = "ValueRaw";
         const string MAIN_KEY = @"SOFTWARE\HWiNFO64\VSB";
         const string SECOND_KEY = @"SOFTWARE\HWiNFO32\VSB";
+        const int ERROR_KEY_DELETED = 1018;
 
         private RegistryKey _key;
         private int _count;
 
         public HWInfoRegistry()
         {
-            _key = Registry.LocalMachine.OpenSubKey(MAIN_KEY) ?? Registry.LocalMachine.OpenSubKey(SECOND_KEY);
+            _key = OpenKey();
             _count = _key?.ValueCount ?? 0;
+        }
+
+        private static RegistryKey OpenKey()
+        {
+            return Registry.LocalMachine.OpenSubKey(MAIN_KEY) ?? Registry.LocalMachine.OpenSubKey(SECOND_KEY);
         }
 
         public bool IsActive()
@@ -81,10 +88,33 @@ namespace FanControl.HWInfo
 
         internal HWInfoRegistryUpdateResult UpdateValues(HWInfoPluginSensor[] sensors)
         {
-            if (_key.ValueCount != _count)
+            try
             {
-                _count = _key.ValueCount;
+                if (_key == null)
+                    _key = OpenKey();
+
+                int count = _key?.ValueCount ?? 0;
+                if (count > 0)
+                    return ReadValues(sensors, count);
+            }
+            catch (IOException ex) when ((ex.HResult & 0xFFFF) == ERROR_KEY_DELETED)
+            {
+                // HWiNFO can replace the key between any two registry reads.
+            }
+
+            _key?.Dispose();
+            _key = null;
+            _count = 0;
+            return HWInfoRegistryUpdateResult.Failure(sensors.Select(x => new FailedSensor { Id = x.Id }));
+        }
+
+        private HWInfoRegistryUpdateResult ReadValues(HWInfoPluginSensor[] sensors, int count)
+        {
+            // A replacement key can have the same number of values in a different order.
+            if (count != _count || sensors.Any(x => !x.IsValid))
+            {
                 var newSensors = GetSensors().ToDictionary(x => x.Id, x => x);
+                _count = count;
 
                 foreach (var sensor in sensors)
                 {
