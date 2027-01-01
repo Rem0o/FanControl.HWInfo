@@ -53,14 +53,14 @@ namespace FanControl.HWInfo
             {
                 if (int.TryParse(sensor.Replace(SENSOR_REGISTRY_NAME, string.Empty), out int index))
                 {
-                    var type = GetSensorType(_key, index);
+                    var type = GetSensorType(_key, index, out var unit);
 
                     if (type == HwInfoSensorType.NotSupported)
                     {
                         continue;
                     }
 
-                    if (!TryGetIdentity(_key, index, out var id, out var name))
+                    if (!TryGetIdentity(_key, index, unit, out var id, out var name))
                     {
                         // missing sensor/label or invalid id/name; skip
                         continue;
@@ -146,7 +146,7 @@ namespace FanControl.HWInfo
             _key = null;
         }
 
-        private static HwInfoSensorType GetSensorType(RegistryKey key, int index)
+        private static HwInfoSensorType GetSensorType(RegistryKey key, int index, out string unit)
         {
             // HWiNFO rewrites the VSB key on every polling cycle, so a value listed by
             // GetValueNames() can already be gone by the time GetValue() runs here.
@@ -154,12 +154,14 @@ namespace FanControl.HWInfo
 
             if (string.IsNullOrEmpty(value))
             {
+                unit = string.Empty;
                 return HwInfoSensorType.NotSupported;
             }
 
-            var unit = value.Trim().Split(' ').Skip(1).FirstOrDefault() ?? string.Empty;
+            // Use the same reading for the sensor type and the unit in its ID.
+            unit = (value.Trim().Split(' ').Skip(1).FirstOrDefault() ?? string.Empty).ToUpperInvariant();
 
-            switch (unit.ToUpperInvariant())
+            switch (unit)
             {
                 case "°C":
                 case "℃":
@@ -173,7 +175,7 @@ namespace FanControl.HWInfo
             }
         }
 
-        private static bool TryGetIdentity(RegistryKey subKey, int index, out string id, out string name)
+        private static bool TryGetIdentity(RegistryKey subKey, int index, string unit, out string id, out string name)
         {
             id = null;
             name = null;
@@ -186,14 +188,6 @@ namespace FanControl.HWInfo
             // If either sensor or label is missing/empty, treat this entry as invalid.
             if (string.IsNullOrEmpty(sensor) || string.IsNullOrEmpty(label))
                 return false;
-
-            var rawValue = subKey.GetValue(VALUE_REGISTRY_NAME + index) as string ?? string.Empty;
-
-            var unit = (rawValue
-                .Trim()
-                .Split(' ')
-                .Skip(1)
-                .FirstOrDefault() ?? string.Empty).ToUpperInvariant();
 
             id = $"HWInfo/{sensor}/{label}/{unit}";
             name = $"{label} - {sensor}";
