@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using FanControl.Plugins;
 
@@ -77,7 +78,27 @@ namespace FanControl.HWInfo
         {
             if (_sensors.Length == 0) return;
 
-            HWInfoRegistryUpdateResult result = _hwInfoRegistry.UpdateValues(_sensors);
+            const string closedMessage = "HWInfo was closed during operation.";
+            const int ERROR_KEY_DELETED = 1018;
+
+            if (!_hwInfoRegistry.IsActive())
+            {
+                Close();
+                throw new Exception(closedMessage);
+            }
+
+            HWInfoRegistryUpdateResult result;
+            try
+            {
+                result = _hwInfoRegistry.UpdateValues(_sensors);
+            }
+            catch (IOException ex) when ((ex.HResult & 0xFFFF) == ERROR_KEY_DELETED)
+            {
+                // HWiNFO can delete the key after IsActive succeeds.
+                Close();
+                throw new Exception(closedMessage, ex);
+            }
+
             if (!result.IsSuccess)
             {
                 var ids = string.Join(", ", result.MissingSensors.Select(x => x.Id));
